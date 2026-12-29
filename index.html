@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="RSVP Книги">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f2922" id="meta-theme-color">
+    <title>RSVP Библиотека — Скорочтение книг</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip для распаковки EPUB и FB2.ZIP в браузере (с резервным CDN) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+        if (typeof JSZip === 'undefined') {
+            document.write('<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"><\/script>');
+        }
+    </script>
+    <!-- Шрифты -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+
+    <style>
+        /* =========================================================
+           ТЕМЫ: Изумруд (дефолт), Ночная тёплая, Сепия
+           ========================================================= */
+        :root,
+        [data-theme="emerald"] {
+            --bg-main: radial-gradient(circle at 50% 20%, #19483b 0%, #13352c 52%, #0f2922 100%);
+            --bg-solid: #0f2922;
+            --nav-bg: rgba(15, 41, 34, 0.88);
+            --card-bg: #f6f2e8;
+            --card-bg-alt: #e8e1d1;
+            --card-ink: #1e1c1a;
+            --card-muted: #5c564f;
+            --ui-ink: #f6f2e8;
+            --ui-muted: rgba(246, 242, 232, 0.72);
+            --accent-red: #c83e2b;
+            --accent-gold: #d4a351;
+            --border-subtle: rgba(255, 255, 255, 0.14);
+            --bg-letter-color: rgba(246, 242, 232, 0.045);
+            --orp-tick: #b7b1a6;
+            --btn-primary-bg: #13352c;
+            --btn-primary-ink: #f6f2e8;
+        }
+
+        [data-theme="night"] {
+            --bg-main: radial-gradient(circle at 50% 20%, #2b221a 0%, #1d1712 55%, #120e0b 100%);
+            --bg-solid: #120e0b;
+            --nav-bg: rgba(18, 14, 11, 0.9);
+            --card-bg: #261f19;
+            --card-bg-alt: #332a22;
+            --card-ink: #efe4d3;
+            --card-muted: #b5a692;
+            --ui-ink: #efe4d3;
+            --ui-muted: rgba(239, 228, 211, 0.68);
+            --accent-red: #e0644e;
+            --accent-gold: #d9a75a;
+            --border-subtle: rgba(239, 228, 211, 0.14);
+            --bg-letter-color: rgba(239, 228, 211, 0.025);
+            --orp-tick: #6e5f50;
+            --btn-primary-bg: #d9a75a;
+            --btn-primary-ink: #120e0b;
+        }
+
+        [data-theme="sepia"] {
+            --bg-main: radial-gradient(circle at 50% 20%, #e7dcc7 0%, #d8cab0 55%, #c7b699 100%);
+            --bg-solid: #d8cab0;
+            --nav-bg: rgba(216, 202, 176, 0.9);
+            --card-bg: #fbf6eb;
+            --card-bg-alt: #ece2cd;
+            --card-ink: #2d241b;
+            --card-muted: #6c5d4d;
+            --ui-ink: #241c14;
+            --ui-muted: rgba(36, 28, 20, 0.72);
+            --accent-red: #b53524;
+            --accent-gold: #9a6b1f;
+            --border-subtle: rgba(45, 36, 27, 0.16);
+            --bg-letter-color: rgba(45, 36, 27, 0.04);
+            --orp-tick: #9c8f7d;
+            --btn-primary-bg: #2d241b;
+            --btn-primary-ink: #fbf6eb;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-main);
+            background-color: var(--bg-solid);
+            min-height: 100vh;
+            min-height: 100dvh;
+            overflow-x: hidden;
+            color: var(--ui-ink);
+            -webkit-tap-highlight-color: transparent;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .font-serif-word { font-family: 'PT Serif', Georgia, 'Times New Roman', serif; }
+
+        #bg-letters {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 0;
+            user-select: none;
+        }
+        .bg-letter {
+            position: absolute;
+            font-family: 'PT Serif', Georgia, serif;
+            font-weight: 700;
+            color: var(--bg-letter-color);
+            line-height: 1;
+        }
+
+        .theme-card {
+            background-color: var(--card-bg);
+            color: var(--card-ink);
+            border: 1px solid var(--border-subtle);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+        }
+        .theme-nav {
+            background-color: var(--nav-bg);
+            border-color: var(--border-subtle);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+        }
+        .word-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-subtle);
+            border-radius: 26px;
+            position: relative;
+            touch-action: pan-y;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+        }
+        .orp-tick {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 3px;
+            height: 22px;
+            background-color: var(--orp-tick);
+            border-radius: 2px;
+            pointer-events: none;
+        }
+        .orp-tick-top { top: 14px; }
+        .orp-tick-bottom { bottom: 14px; }
+
+        .orp-grid {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            width: 100%;
+            white-space: pre;
+        }
+        .orp-left { text-align: right; color: var(--card-ink); }
+        .orp-center { text-align: center; color: var(--accent-red); }
+        .orp-right { text-align: left; color: var(--card-ink); }
+
+        .cover-pattern {
+            background-image: radial-gradient(rgba(255,255,255,0.14) 1px, transparent 1px);
+            background-size: 14px 14px;
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(128, 128, 128, 0.35);
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--ui-ink);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+        }
+
+        .book-page-flip {
+            transform-origin: 150px 105px;
+            transform-box: view-box;
+            animation: flipPage 1.4s ease-in-out infinite;
+            animation-play-state: paused;
+        }
+        .book-page-flip.is-playing { animation-play-state: running; }
+        @keyframes flipPage {
+            0% { transform: scaleX(1) skewY(0deg); opacity: 0.95; }
+            45% { transform: scaleX(0.08) skewY(-8deg); opacity: 0.6; }
+            50% { transform: scaleX(-0.08) skewY(8deg); opacity: 0.6; }
+            100% { transform: scaleX(-1) skewY(0deg); opacity: 0.95; }
+        }
+
+        .has-bottom-bar { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+        .dropzone-active { border-color: var(--accent-gold) !important; background: rgba(212, 163, 81, 0.14) !important; }
+    </style>
+</head>
+<body class="relative flex flex-col" data-theme="emerald">
+    <div id="bg-letters" aria-hidden="true"></div>
+
+    <!-- Верхняя навигация -->
+    <nav id="main-navbar" class="relative z-20 w-full border-b theme-nav sticky top-0">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
+            <button onclick="navigateTo('library')" class="flex items-center gap-2.5 focus:outline-none shrink-0">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center font-serif-word font-bold text-xl shadow" style="background: var(--card-bg); color: var(--card-ink);">
+                    <span style="color: var(--accent-red);">R</span>
+                </div>
+                <div class="text-left">
+                    <div class="text-sm sm:text-base font-bold leading-none">RSVP Библиотека</div>
+                    <div class="text-[11px] opacity-65 mt-0.5 hidden sm:block">Скорочтение книг • PWA</div>
+                </div>
+            </button>
+
+            <div class="hidden sm:flex items-center gap-1.5">
+                <button id="nav-btn-library" onclick="navigateTo('library')" class="px-3.5 py-2 rounded-xl text-sm font-semibold transition bg-white/15">Библиотека</button>
+                <button id="nav-btn-notes" onclick="navigateTo('notes')" class="px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 opacity-75 hover:opacity-100">
+                    <span>Заметки</span>
+                    <span id="nav-notes-count" class="px-1.5 py-0.5 rounded-md text-white text-[10px] font-bold" style="background: var(--accent-red);">0</span>
+                </button>
+                <button id="nav-btn-settings" onclick="openDrawer('settings-drawer')" class="px-3.5 py-2 rounded-xl text-sm font-semibold transition opacity-75 hover:opacity-100">Настройки</button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="btn-auth-nav" onclick="openAuthModal()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 transition truncate max-w-[130px]">
+                    Войти
+                </button>
+                <div class="flex items-center gap-1 bg-black/15 p-1 rounded-xl border border-current/15">
+                    <button onclick="setTheme('emerald')" data-theme-btn="emerald" class="px-1.5 py-1 rounded-lg text-xs font-semibold transition" title="Изумруд">🌿</button>
+                    <button onclick="setTheme('night')" data-theme-btn="night" class="px-1.5 py-1 rounded-lg text-xs font-semibold transition" title="Ночная тёплая">🌙</button>
+                    <button onclick="setTheme('sepia')" data-theme-btn="sepia" class="px-1.5 py-1 rounded-lg text-xs font-semibold transition" title="Сепия">📜</button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- ЭКРАН 1: БИБЛИОТЕКА -->
+    <section id="screen-library" class="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 flex-1 has-bottom-bar sm:pb-10">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+            <div id="continue-card" class="lg:col-span-2 theme-card rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"></div>
+
+            <div class="theme-card rounded-3xl p-5 flex flex-col justify-between">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="text-[11px] font-bold uppercase tracking-wider opacity-60">Цель на день</div>
+                        <div class="text-2xl font-extrabold mt-0.5 leading-none">
+                            <span id="daily-words-done">0</span>
+                            <span class="text-sm font-medium opacity-60">/ <span id="daily-goal-target">1500</span> слов</span>
+                        </div>
+                    </div>
+                    <button onclick="openDailyGoalModal()" class="px-2.5 py-1 rounded-lg text-xs font-semibold opacity-75 hover:opacity-100" style="background: var(--card-bg-alt);">Изменить</button>
+                </div>
+                <div class="w-full h-2.5 rounded-full overflow-hidden my-3" style="background: var(--card-bg-alt);">
+                    <div id="daily-goal-bar" class="h-full rounded-full transition-all duration-300" style="width: 0%; background: var(--accent-gold);"></div>
+                </div>
+                <div class="flex items-center justify-between text-xs opacity-70 font-medium">
+                    <span id="daily-session-time">Сегодня: 0 мин</span>
+                    <span id="daily-goal-pct">0%</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Книжная полка</h1>
+                <p class="text-sm opacity-75 mt-1">Всеядный импорт: .epub, .fb2, .fb2.zip, .txt, .md • Работает на iPhone</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- БЕЗ жёсткого accept — на iOS файлы .fb2/.epub больше не серые -->
+                <input type="file" id="file-input" class="hidden">
+                <button id="btn-upload-book" class="px-4 py-2.5 rounded-xl active:scale-95 transition text-sm font-semibold text-white shadow-lg flex items-center gap-2" style="background: var(--accent-red);">
+                    Загрузить книгу
+                </button>
+                <button id="btn-open-paste" class="px-4 py-2.5 rounded-xl active:scale-95 transition text-sm font-semibold shadow-md" style="background: var(--card-bg); color: var(--card-ink);">
+                    + Вставить текст
+                </button>
+            </div>
+        </div>
+
+        <div id="library-dropzone" class="hidden md:flex items-center justify-center border-2 border-dashed border-current/25 rounded-2xl py-3 px-4 mb-5 text-xs opacity-75 transition">
+            Перетащите сюда файл книги (.epub, .fb2, .fb2.zip, .txt, .md) — формат определится автоматически
+        </div>
+
+        <!-- Диагностика последнего импорта -->
+        <div id="import-diagnostics" class="hidden theme-card rounded-2xl p-4 mb-5 border-l-4" style="border-left-color: var(--accent-red);">
+            <div class="flex items-start justify-between gap-3">
+                <div class="text-xs sm:text-sm">
+                    <div class="font-bold mb-0.5" id="diag-title">Ошибка импорта</div>
+                    <div class="opacity-80 whitespace-pre-wrap break-words" id="diag-detail"></div>
+                </div>
+                <button onclick="$('import-diagnostics').classList.add('hidden')" class="text-xs opacity-60 hover:opacity-100">✕</button>
+            </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+            <input type="text" id="library-search" placeholder="Поиск по названию или автору..." class="flex-1 max-w-md px-4 py-2.5 rounded-xl bg-black/15 border border-current/20 text-sm focus:outline-none">
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0" id="library-filters">
+                <button data-filter="all" class="filter-chip px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Все</button>
+                <button data-filter="reading" class="filter-chip px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Читаю</button>
+                <button data-filter="new" class="filter-chip px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Новые</button>
+                <button data-filter="done" class="filter-chip px-3.5 py-1.5 rounded-full text-xs font-semibold transition">Прочитано</button>
+            </div>
+        </div>
+
+        <div id="books-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        <div id="library-empty" class="hidden text-center py-16">
+            <div class="text-4xl mb-3">📚</div>
+            <div class="text-lg font-semibold">Книги не найдены</div>
+        </div>
+    </section>
+
+    <!-- ЭКРАН 2: ЗАМЕТКИ И ИСТОРИЯ -->
+    <section id="screen-notes" class="relative z-10 w-full max-w-5xl mx-auto px-4 sm:px-6 py-5 sm:py-8 hidden flex-1 has-bottom-bar sm:pb-10">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+            <div>
+                <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Заметки и история</h1>
+                <p class="text-sm opacity-75 mt-1">Цитаты из контекста, теги, поиск и экспорт</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="exportNotes('md')" class="px-3.5 py-2 rounded-xl bg-black/15 border border-current/20 text-xs sm:text-sm font-semibold">Экспорт .md</button>
+                <button onclick="exportNotes('txt')" class="px-3.5 py-2 rounded-xl bg-black/15 border border-current/20 text-xs sm:text-sm font-semibold">Экспорт .txt</button>
+            </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3 mb-4">
+            <input type="text" id="notes-search" placeholder="Поиск по заметкам, цитатам или тегам..." class="flex-1 px-4 py-2.5 rounded-xl bg-black/15 border border-current/20 text-sm focus:outline-none">
+            <select id="notes-book-filter" class="px-4 py-2.5 rounded-xl bg-black/30 border border-current/20 text-sm focus:outline-none">
+                <option value="all">Все книги</option>
+            </select>
+        </div>
+
+        <div id="notes-tags-filter" class="flex items-center gap-1.5 flex-wrap mb-5"></div>
+        <div id="all-notes-list" class="space-y-3 mb-8"></div>
+        <div id="all-notes-empty" class="hidden text-center py-10 opacity-70 text-sm">Заметок пока нет. Нажмите «Заметка» в ридере.</div>
+
+        <div class="theme-card rounded-3xl p-5">
+            <h2 class="text-base font-bold mb-3">История чтения</h2>
+            <div id="reading-history-list" class="space-y-2 text-sm"></div>
+        </div>
+    </section>
+
+    <!-- ЭКРАН 3: RSVP-РИДЕР -->
+    <section id="screen-reader" class="relative z-10 w-full min-h-[100dvh] flex flex-col items-center justify-between px-4 py-3 sm:py-5 hidden">
+        <header class="w-full max-w-3xl flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-1.5">
+                <button onclick="exitReader()" class="px-3 py-2 rounded-xl bg-black/20 border border-current/15 text-xs sm:text-sm font-semibold">← Полка</button>
+                <button onclick="openChaptersDrawer()" class="px-3 py-2 rounded-xl bg-black/20 border border-current/15 text-xs sm:text-sm font-semibold">Главы</button>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="reader-chapter-select" class="max-w-[210px] px-3 py-2 rounded-xl bg-black/30 border border-current/20 text-xs sm:text-sm truncate"></select>
+                <button onclick="openDrawer('settings-drawer')" class="px-3 py-2 rounded-xl bg-black/20 border border-current/15 text-xs sm:text-sm font-semibold">⚙</button>
+            </div>
+        </header>
+
+        <main class="w-full max-w-2xl flex flex-col items-center my-auto">
+            <div class="w-full flex items-center justify-between text-[11px] sm:text-xs font-semibold uppercase tracking-widest mb-2 px-1" style="color: var(--accent-gold);">
+                <span id="reader-book-title" class="truncate max-w-[65%]">Книга</span>
+                <span id="reader-ramp-badge" class="hidden px-2 py-0.5 rounded-full bg-black/20 text-[10px]">Разгон</span>
+            </div>
+
+            <div id="word-card" class="word-card w-full h-48 sm:h-60 flex items-center justify-center px-4 sm:px-8 select-none cursor-pointer overflow-hidden">
+                <div class="orp-tick orp-tick-top"></div>
+                <div id="word-display-grid" class="orp-grid font-serif-word text-4xl sm:text-6xl leading-none">
+                    <span class="orp-left" id="word-left"></span>
+                    <span class="orp-center" id="word-center"></span>
+                    <span class="orp-right" id="word-right"></span>
+                </div>
+                <div class="orp-tick orp-tick-bottom"></div>
+            </div>
+
+            <div id="context-ribbon" class="w-full mt-3 px-4 py-2 rounded-xl bg-black/15 border border-current/15 text-center text-xs sm:text-sm font-serif-word min-h-[38px] flex items-center justify-center"></div>
+
+            <div class="mt-3 text-center">
+                <div id="wpm-display" class="text-5xl sm:text-6xl font-extrabold leading-none">300</div>
+                <div class="text-xs opacity-75 mt-1">слов/мин <span id="wpm-effective-hint"></span></div>
+            </div>
+
+            <div class="w-full max-w-md mt-3">
+                <div class="grid grid-cols-5 gap-2 mb-2" id="speed-bars"></div>
+                <div class="flex items-center gap-3">
+                    <button id="btn-wpm-minus" class="w-9 h-9 rounded-full bg-black/20 font-bold text-lg">−</button>
+                    <input type="range" id="wpm-slider" min="100" max="1200" step="25" value="300" class="w-full">
+                    <button id="btn-wpm-plus" class="w-9 h-9 rounded-full bg-black/20 font-bold text-lg">+</button>
+                </div>
+            </div>
+
+            <div class="w-full max-w-md mt-4">
+                <input type="range" id="progress-slider" min="0" max="0" value="0" class="w-full">
+                <div class="flex items-center justify-between text-xs opacity-80 mt-1.5">
+                    <span id="progress-words">Глава: 1 / 1</span>
+                    <span id="progress-time">~1 мин</span>
+                </div>
+                <div class="flex items-center justify-between text-[11px] opacity-65 mt-1">
+                    <span id="reader-session-timer">Сессия: 00:00</span>
+                    <span id="reader-book-progress-text">Книга: 0%</span>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2 mt-4">
+                <button id="btn-rewind-5s" class="px-3 py-2.5 rounded-full bg-black/20 text-xs sm:text-sm font-bold" title="Назад на ~5 сек">−5с</button>
+                <button id="btn-back-15" class="px-3.5 py-2.5 rounded-full bg-black/20 text-xs sm:text-sm font-bold">−15</button>
+                <button id="btn-play" class="px-7 py-3 rounded-full font-bold text-base shadow-lg flex items-center gap-2 min-w-[132px] justify-center" style="background: var(--card-bg); color: var(--card-ink);">
+                    <span id="play-label">Старт</span>
+                </button>
+                <button id="btn-fwd-15" class="px-3.5 py-2.5 rounded-full bg-black/20 text-xs sm:text-sm font-bold">+15</button>
+                <button id="btn-reader-note" class="px-3.5 py-2.5 rounded-full bg-black/20 text-xs sm:text-sm font-semibold">Заметка</button>
+            </div>
+        </main>
+
+        <footer class="mt-3 flex flex-col items-center">
+            <svg width="140" height="52" viewBox="0 0 300 120" fill="none">
+                <rect x="24" y="18" width="252" height="90" rx="8" fill="#0d221c" stroke="#2c6c57" stroke-width="2"/>
+                <path d="M36 22 H146 V100 H36 Z" fill="#cfdcd3"/>
+                <path d="M154 22 H264 V100 H154 Z" fill="#dfe9e2"/>
+                <g id="flipping-page" class="book-page-flip">
+                    <path d="M150 22 H262 V100 H150 Z" fill="#f6f2e8" stroke="#c8c2b4"/>
+                </g>
+            </svg>
+        </footer>
+    </section>
+
+    <!-- ВЫДВИЖНОЙ ЯЩИК ГЛАВ -->
+    <div id="chapters-drawer" class="fixed inset-0 z-50 bg-black/60 hidden justify-end">
+        <div class="theme-card w-full max-w-md h-full p-5 overflow-y-auto flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-bold">Оглавление</h2>
+                <button onclick="closeDrawer('chapters-drawer')" class="text-lg opacity-70">✕</button>
+            </div>
+            <div id="drawer-chapters-list" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- ВЫДВИЖНОЙ ЯЩИК НАСТРОЕК И АККАУНТА -->
+    <div id="settings-drawer" class="fixed inset-0 z-50 bg-black/60 hidden justify-end">
+        <div class="theme-card w-full max-w-md h-full p-5 overflow-y-auto space-y-5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold">Настройки и аккаунт</h2>
+                <button onclick="closeDrawer('settings-drawer')" class="text-lg opacity-70">✕</button>
+            </div>
+
+            <div class="p-3.5 rounded-2xl space-y-2" style="background: var(--card-bg-alt);">
+                <div class="text-xs font-bold uppercase opacity-65">Аккаунт и синхронизация</div>
+                <div id="settings-account-info" class="text-sm font-medium">Гостевой режим (локально)</div>
+                <div class="flex flex-wrap gap-2 pt-1">
+                    <button onclick="closeDrawer('settings-drawer'); openAuthModal();" id="settings-auth-btn" class="px-3.5 py-2 rounded-xl text-xs font-bold text-white" style="background: var(--accent-red);">Войти / Регистрация</button>
+                    <button onclick="shareSiteLink()" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-current/20">Поделиться ссылкой</button>
+                </div>
+            </div>
+
+            <div class="space-y-3 text-sm">
+                <label class="flex items-center justify-between"><span>Плавный разгон (ramp-up)</span><input type="checkbox" id="set-ramp-up" class="w-5 h-5"></label>
+                <label class="flex items-center justify-between"><span>Паузы на пунктуации</span><input type="checkbox" id="set-smart-pauses" class="w-5 h-5"></label>
+                <label class="flex items-center justify-between"><span>Разбивка длинных слов</span><input type="checkbox" id="set-split-long" class="w-5 h-5"></label>
+                <label class="flex items-center justify-between"><span>Лента контекста</span><input type="checkbox" id="set-show-context" class="w-5 h-5"></label>
+                <div>
+                    <div class="flex justify-between mb-1"><span>Размер слова</span><span id="set-font-size-val">100%</span></div>
+                    <input type="range" id="set-font-size" min="70" max="140" step="5" value="100" class="w-full">
+                </div>
+            </div>
+
+            <div class="pt-4 border-t border-current/15 space-y-2">
+                <div class="text-xs font-bold uppercase opacity-65">JSON-бэкап библиотеки</div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="exportLibraryJSON()" class="px-4 py-2 rounded-xl text-xs font-bold text-white" style="background: var(--accent-red);">Скачать JSON</button>
+                    <input type="file" id="import-json-input" accept=".json" class="hidden">
+                    <button onclick="$('import-json-input').click()" class="px-4 py-2 rounded-xl text-xs font-semibold" style="background: var(--card-bg-alt);">Восстановить JSON</button>
+                </div>
+                <div id="storage-status-text" class="text-[11px] opacity-65 pt-1"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА АВТОРИЗАЦИИ -->
+    <div id="auth-modal" class="fixed inset-0 z-50 bg-black/65 hidden items-center justify-center p-4">
+        <div class="theme-card w-full max-w-sm rounded-3xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-bold" id="auth-modal-title">Аккаунт</h2>
+                <button onclick="closeModal('auth-modal')" class="opacity-70">✕</button>
+            </div>
+
+            <!-- Когда пользователь не вошёл -->
+            <div id="auth-form-view" class="space-y-3">
+                <div class="flex rounded-xl p-1 text-xs font-bold" style="background: var(--card-bg-alt);">
+                    <button id="auth-tab-login" onclick="setAuthTab('login')" class="flex-1 py-1.5 rounded-lg transition">Вход</button>
+                    <button id="auth-tab-register" onclick="setAuthTab('register')" class="flex-1 py-1.5 rounded-lg transition">Регистрация</button>
+                </div>
+                <input id="auth-email" type="email" autocomplete="email" placeholder="Email (например, you@mail.ru)" class="w-full rounded-xl border border-current/20 bg-transparent px-3.5 py-2.5 text-sm">
+                <input id="auth-password" type="password" autocomplete="current-password" placeholder="Пароль (от 6 символов)" class="w-full rounded-xl border border-current/20 bg-transparent px-3.5 py-2.5 text-sm">
+                <div id="auth-error" class="hidden text-xs text-red-600 font-medium"></div>
+                <button id="auth-submit-btn" onclick="submitAuth()" class="w-full py-2.5 rounded-xl text-sm font-bold text-white" style="background: var(--accent-red);">Войти</button>
+                <div class="text-[11px] opacity-65 leading-snug" id="auth-mode-hint">
+                    Без подключённого Firebase аккаунты работают локально в этом браузере. Чтобы синхронизировать между устройствами, вставьте ваш конфиг в <code>FIREBASE_CONFIG</code>.
+                </div>
+            </div>
+
+            <!-- Когда пользователь вошёл -->
+            <div id="auth-profile-view" class="hidden space-y-3">
+                <div class="p-3 rounded-xl text-sm" style="background: var(--card-bg-alt);">
+                    <div class="text-xs opacity-65">Вы вошли как</div>
+                    <div class="font-bold truncate" id="auth-profile-email"></div>
+                    <div class="text-[11px] opacity-70 mt-1" id="auth-profile-sync"></div>
+                </div>
+                <button onclick="logoutAuth()" class="w-full py-2.5 rounded-xl text-sm font-bold text-white" style="background: var(--accent-red);">Выйти из аккаунта</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- МОДАЛКИ -->
+    <div id="paste-modal" class="fixed inset-0 z-50 bg-black/65 hidden items-center justify-center p-4">
+        <div class="theme-card w-full max-w-lg rounded-3xl p-5">
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-lg font-bold">Добавить книгу текстом</h2>
+                <button onclick="closeModal('paste-modal')" class="opacity-70">✕</button>
+            </div>
+            <div class="space-y-2.5">
+                <input id="paste-title" type="text" placeholder="Название" class="w-full rounded-xl border border-current/20 bg-transparent px-3.5 py-2 text-sm">
+                <input id="paste-author" type="text" placeholder="Автор" class="w-full rounded-xl border border-current/20 bg-transparent px-3.5 py-2 text-sm">
+                <textarea id="paste-textarea" rows="7" placeholder="Вставьте текст..." class="w-full rounded-xl border border-current/20 bg-transparent p-3 text-sm"></textarea>
+            </div>
+            <div class="flex justify-end gap-2 mt-4">
+                <button onclick="closeModal('paste-modal')" class="px-4 py-2 rounded-xl text-sm opacity-70">Отмена</button>
+                <button id="btn-save-paste" class="px-5 py-2 rounded-xl text-sm font-bold text-white" style="background: var(--accent-red);">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="note-modal" class="fixed inset-0 z-50 bg-black/65 hidden items-center justify-center p-4">
+        <div class="theme-card w-full max-w-lg rounded-3xl p-5">
+            <div class="flex items-center justify-between mb-2">
+                <h2 class="text-lg font-bold">Заметка с цитатой</h2>
+                <button onclick="closeModal('note-modal')" class="opacity-70">✕</button>
+            </div>
+            <blockquote id="note-modal-context" class="font-serif-word text-sm italic p-3 rounded-xl border-l-4 mb-3 max-h-28 overflow-y-auto" style="background: var(--card-bg-alt); border-color: var(--accent-red);"></blockquote>
+            <textarea id="note-modal-text" rows="3" placeholder="Комментарий..." class="w-full rounded-xl border border-current/20 bg-transparent p-3 text-sm mb-2"></textarea>
+            <input id="note-modal-tags" type="text" placeholder="Теги через запятую" class="w-full rounded-xl border border-current/20 bg-transparent px-3.5 py-2 text-xs">
+            <div class="flex justify-end gap-2 mt-4">
+                <button onclick="closeModal('note-modal')" class="px-4 py-2 rounded-xl text-sm opacity-70">Отмена</button>
+                <button id="btn-save-note" class="px-5 py-2 rounded-xl text-sm font-bold text-white" style="background: var(--accent-red);">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="goal-modal" class="fixed inset-0 z-50 bg-black/65 hidden items-center justify-center p-4">
+        <div class="theme-card w-full max-w-sm rounded-3xl p-5">
+            <h2 class="text-lg font-bold mb-3">Цель слов на день</h2>
+            <input id="goal-input" type="number" min="100" step="100" class="w-full rounded-xl border border-current/20 bg-transparent px-3.5 py-2 text-base font-bold mb-4">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('goal-modal')" class="px-4 py-2 rounded-xl text-sm opacity-70">Отмена</button>
+                <button onclick="saveDailyGoal()" class="px-5 py-2 rounded-xl text-sm font-bold text-white" style="background: var(--accent-red);">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Мобильный нижний таб-бар -->
+    <nav id="mobile-tab-bar" class="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t theme-nav flex items-center justify-around px-2 pt-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
+        <button onclick="navigateTo('library')" id="mob-tab-library" class="flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[11px] font-semibold"><span>📚</span><span>Полка</span></button>
+        <button onclick="navigateTo('notes')" id="mob-tab-notes" class="flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[11px] font-semibold relative">
+            <span>📝</span><span>Заметки</span>
+            <span id="mob-notes-badge" class="hidden absolute top-0 right-2 px-1.5 rounded-full text-[9px] text-white font-bold" style="background: var(--accent-red);">0</span>
+        </button>
+        <button onclick="openDrawer('settings-drawer')" class="flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[11px] font-semibold"><span>⚙️</span><span>Настройки</span></button>
+    </nav>
+
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] bg-black/85 text-white text-sm font-medium px-4 py-2.5 rounded-xl opacity-0 pointer-events-none transition-opacity duration-300 max-w-[90vw] text-center"></div>
+
+    <script>
+        // ============================================================
+        // КОНФИГ FIREBASE (опционально для облачной синхронизации)
+        // Вставьте сюда ключи из Firebase Console -> Project Settings
+        // ============================================================
+        const FIREBASE_CONFIG = null;
+        /* Пример:
+        const FIREBASE_CONFIG = {
+            apiKey: "AIza...",
+            authDomain: "your-app.firebaseapp.com",
+            projectId: "your-app",
+            appId: "1:..."
+        };
+        */
+
+        // ============================================================
+        // PWA: inline SVG apple-touch-icon + динамический manifest.json
+        // ============================================================
+        (function initPWA() {
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f2922"/><rect x="64" y="136" width="384" height="240" rx="44" fill="#f6f2e8"/><text x="256" y="302" text-anchor="middle" font-family="Georgia,serif" font-weight="bold" font-size="136" fill="#1e1c1a">R<tspan fill="#c83e2b">S</tspan>VP</text></svg>`;
+            const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+            const apple = document.createElement('link');
+            apple.rel = 'apple-touch-icon';
+            apple.href = iconUrl;
+            document.head.appendChild(apple);
+
+            const manifest = {
+                name: 'RSVP Библиотека — Скорочтение книг',
+                short_name: 'RSVP Книги',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#0f2922',
+                theme_color: '#0f2922',
+                icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }]
+            };
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/json' }));
+            document.head.appendChild(link);
+        })();
+
+        const $ = (id) => document.getElementById(id);
+        const todayKey = () => new Date().toISOString().slice(0, 10);
+        const DB_NAME = 'rsvp_library_v3_db';
+        const DB_STORE = 'state';
+        const LEGACY_KEYS = ['rsvp_library_state_v1'];
+        const ACCOUNTS_KEY = 'rsvp_local_accounts_v1';
+        const ACTIVE_ACCOUNT_KEY = 'rsvp_active_account_v1';
+        const THEME_COLORS = { emerald: '#0f2922', night: '#120e0b', sepia: '#d8cab0' };
+        const COVER_GRADS = [
+            'linear-gradient(145deg, #1b4d3e 0%, #0d2b22 100%)',
+            'linear-gradient(145deg, #6e2620 0%, #3a120e 100%)',
+            'linear-gradient(145deg, #2b3f5e 0%, #152136 100%)',
+            'linear-gradient(145deg, #694c24 0%, #382710 100%)'
+        ];
+
+        const DEMO_BOOKS = [{
+            id: 'demo-1',
+            title: 'Быстрый старт в RSVP',
+            author: 'RSVP Библиотека',
+            coverColor: COVER_GRADS[0],
+            chapters: [
+                { title: 'Глава 1. Фокус и разгон', text: 'Красная буква удерживает взгляд в одной точке. Плавный разгон снижает усталость в первые секунды главы, а паузы на знаках препинания помогают удерживать смысл.' },
+                { title: 'Глава 2. Всеядный импорт', text: 'Теперь читалка определяет формат по реальным байтам файла, понимает EPUB с нестандартными путями и кодировками, FB2 (включая windows-1251 и FB2.ZIP) и TXT/MD.' }
+            ],
+            progress: { chapterIndex: 0, wordIndex: 0, lastReadAt: Date.now() }
+        }];
+
+        let appState = {
+            books: [],
+            notes: [],
+            history: [],
+            settings: { theme: 'emerald', wpm: 300, rampUp: true, smartPauses: true, splitLongWords: true, showContext: true, fontSizePct: 100, dailyGoalWords: 1500 },
+            daily: { date: todayKey(), words: 0, seconds: 0 }
+        };
+        let storageEngine = 'IndexedDB';
+        let idb = null;
+        let currentUserEmail = null; // email текущего аккаунта (локального или Firebase)
+        let authMode = 'login';
+
+        // ============================================================
+        // ХРАНИЛИЩЕ: IndexedDB (отдельный ключ на каждый аккаунт)
+        // ============================================================
+        function stateKey() {
+            return currentUserEmail ? 'user_' + currentUserEmail.toLowerCase() : 'main';
+        }
+
+        function openIDB() {
+            return new Promise((resolve, reject) => {
+                if (!window.indexedDB) return reject(new Error('IndexedDB недоступен'));
+                const req = indexedDB.open(DB_NAME, 1);
+                req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains(DB_STORE)) req.result.createObjectStore(DB_STORE); };
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function loadState() {
+            let loaded = null;
+            try {
+                if (!idb) idb = await openIDB();
+                loaded = await new Promise((resolve, reject) => {
+                    const tx = idb.transaction(DB_STORE, 'readonly');
+                    const r = tx.objectStore(DB_STORE).get(stateKey());
+                    r.onsuccess = () => resolve(r.result || null);
+                    r.onerror = () => reject(r.error);
+                });
+            } catch { storageEngine = 'localStorage'; }
+
+            if (!loaded && !currentUserEmail) {
+                for (const k of LEGACY_KEYS) {
+                    try {
+                        const raw = localStorage.getItem(k);
+                        if (raw) { loaded = JSON.parse(raw); break; }
+                    } catch {}
+                }
+            }
+
+            if (loaded && Array.isArray(loaded.books) && loaded.books.length) {
+                appState = {
+                    books: loaded.books,
+                    notes: Array.isArray(loaded.notes) ? loaded.notes : [],
+                    history: Array.isArray(loaded.history) ? loaded.history : [],
+                    settings: { ...appState.settings, ...(loaded.settings || {}) },
+                    daily: loaded.daily?.date === todayKey() ? loaded.daily : { date: todayKey(), words: 0, seconds: 0 }
+                };
+            } else {
+                appState = {
+                    books: JSON.parse(JSON.stringify(DEMO_BOOKS)),
+                    notes: [],
+                    history: [],
+                    settings: { ...appState.settings },
+                    daily: { date: todayKey(), words: 0, seconds: 0 }
+                };
+            }
+            await saveState(true);
+        }
+
+        async function saveState(immediate = false) {
+            updateNotesBadges();
+            const write = async () => {
+                if (idb) {
+                    try {
+                        await new Promise((resolve, reject) => {
+                            const tx = idb.transaction(DB_STORE, 'readwrite');
+                            tx.objectStore(DB_STORE).put(appState, stateKey());
+                            tx.oncomplete = resolve;
+                            tx.onerror = () => reject(tx.error);
+                        });
+                        return;
+                    } catch {}
+                }
+                try { localStorage.setItem(stateKey(), JSON.stringify(appState)); } catch {}
+            };
+            if (immediate) return write();
+            clearTimeout(saveState._t);
+            saveState._t = setTimeout(write, 200);
+        }
+
+        // ============================================================
+        // ЛОКАЛЬНЫЕ АККАУНТЫ ПО EMAIL/ПАРОЛЮ (работает сразу в файле)
+        // ============================================================
+        function getLocalAccounts() {
+            try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}'); } catch { return {}; }
+        }
+        function saveLocalAccounts(obj) {
+            try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(obj)); } catch {}
+        }
+        async function hashPassword(str) {
+            if (window.crypto?.subtle) {
+                const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+                return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+            }
+            return btoa(unescape(encodeURIComponent(str)));
+        }
+
+        function setAuthTab(mode) {
+            authMode = mode;
+            const isLogin = mode === 'login';
+            $('auth-tab-login').style.background = isLogin ? 'var(--card-bg)' : 'transparent';
+            $('auth-tab-register').style.background = !isLogin ? 'var(--card-bg)' : 'transparent';
+            $('auth-submit-btn').textContent = isLogin ? 'Войти' : 'Создать аккаунт';
+            $('auth-error').classList.add('hidden');
+        }
+
+        function updateAuthUI() {
+            if (currentUserEmail) {
+                const short = currentUserEmail.split('@')[0];
+                $('btn-auth-nav').textContent = '👤 ' + short;
+                $('settings-account-info').textContent = `Вход выполнен: ${currentUserEmail}`;
+                $('settings-auth-btn').textContent = 'Управление аккаунтом';
+                $('auth-form-view').classList.add('hidden');
+                $('auth-profile-view').classList.remove('hidden');
+                $('auth-profile-email').textContent = currentUserEmail;
+                $('auth-profile-sync').textContent = FIREBASE_CONFIG ? 'Синхронизация: Firebase Cloud' : 'Хранилище: локальный профиль (IndexedDB)';
+            } else {
+                $('btn-auth-nav').textContent = 'Войти';
+                $('settings-account-info').textContent = 'Гостевой режим (локально)';
+                $('settings-auth-btn').textContent = 'Войти / Регистрация';
+                $('auth-form-view').classList.remove('hidden');
+                $('auth-profile-view').classList.add('hidden');
+                setAuthTab(authMode);
+            }
+        }
+
+        function openAuthModal() {
+            updateAuthUI();
+            $('auth-error').classList.add('hidden');
+            openModal('auth-modal');
+        }
+
+        async function submitAuth() {
+            const email = ($('auth-email').value || '').trim().toLowerCase();
+            const pass = $('auth-password').value || '';
+            const errEl = $('auth-error');
+            errEl.classList.add('hidden');
+
+            if (!email || !email.includes('@')) {
+                errEl.textContent = 'Введите корректный email.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            if (pass.length < 6) {
+                errEl.textContent = 'Пароль должен быть не короче 6 символов.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            const accounts = getLocalAccounts();
+            const passHash = await hashPassword(pass);
+
+            if (authMode === 'register') {
+                if (accounts[email]) {
+                    errEl.textContent = 'Аккаунт с таким email уже существует. Переключитесь на «Вход».';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                accounts[email] = { passHash, createdAt: Date.now() };
+                saveLocalAccounts(accounts);
+                // Переносим текущие гостевые книги в новый аккаунт
+                currentUserEmail = email;
+                localStorage.setItem(ACTIVE_ACCOUNT_KEY, email);
+                await saveState(true);
+                updateAuthUI();
+                closeModal('auth-modal');
+                showToast('Аккаунт создан: ' + email);
+            } else {
+                if (!accounts[email] || accounts[email].passHash !== passHash) {
+                    errEl.textContent = 'Неверный email или пароль.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                currentUserEmail = email;
+                localStorage.setItem(ACTIVE_ACCOUNT_KEY, email);
+                await loadState();
+                setTheme(appState.settings.theme);
+                updateAuthUI();
+                renderLibrary();
+                closeModal('auth-modal');
+                showToast('С возвращением, ' + email.split('@')[0]);
+            }
+        }
+
+        async function logoutAuth() {
+            currentUserEmail = null;
+            localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
+            await loadState();
+            setTheme(appState.settings.theme);
+            updateAuthUI();
+            renderLibrary();
+            closeModal('auth-modal');
+            showToast('Вы вышли из аккаунта');
+        }
+
+        function shareSiteLink() {
+            const url = location.href;
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(url).then(() => showToast('Ссылка скопирована!')).catch(() => showToast(url));
+            } else {
+                showToast(url);
+            }
+        }
+
+        // ============================================================
+        // ВСЕЯДНЫЙ ПАРСЕР: EPUB, FB2, FB2.ZIP, TXT/MD
+        // ============================================================
+        function showDiagnostics(title, detail) {
+            $('diag-title').textContent = title;
+            $('diag-detail').textContent = detail;
+            $('import-diagnostics').classList.remove('hidden');
+        }
+
+        function decodeTextBytes(bytes, hintEncoding = '') {
+            // Проверка BOM
+            if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+                return { text: new TextDecoder('utf-8').decode(bytes.subarray(3)), encoding: 'utf-8-bom' };
+            }
+            if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0xFE) {
+                return { text: new TextDecoder('utf-16le').decode(bytes.subarray(2)), encoding: 'utf-16le' };
+            }
+            if (bytes.length >= 2 && bytes[0] === 0xFE && bytes[1] === 0xFF) {
+                return { text: new TextDecoder('utf-16be').decode(bytes.subarray(2)), encoding: 'utf-16be' };
+            }
+
+            const headAscii = new TextDecoder('latin1').decode(bytes.slice(0, 400));
+            const mXml = headAscii.match(/encoding\s*=\s*["']([^"']+)["']/i);
+            const mMeta = headAscii.match(/charset\s*=\s*["']?([a-z0-9\-_]+)/i);
+            const rawEnc = (hintEncoding || mXml?.[1] || mMeta?.[1] || 'utf-8').toLowerCase().trim();
+
+            const candidates = [...new Set([rawEnc, 'utf-8', 'windows-1251', 'koi8-r'])];
+            for (const enc of candidates) {
+                try {
+                    const text = new TextDecoder(enc, { fatal: enc === 'utf-8' }).decode(bytes);
+                    if (enc !== 'utf-8' || !text.includes('�')) return { text, encoding: enc };
+                } catch {}
+            }
+            return { text: new TextDecoder('utf-8', { fatal: false }).decode(bytes), encoding: 'utf-8 (fallback)' };
+        }
+
+        function sanitizeXmlText(xmlText) {
+            return xmlText
+                .replace(/^﻿/, '')
+                .replace(/<binary[^>]*>[\s\S]*?<\/binary>/gi, '')
+                .replace(/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)/g, '&amp;');
+        }
+
+        function getXmlFirstText(root, localNames) {
+            const set = new Set(localNames.map(n => n.toLowerCase()));
+            const all = root.getElementsByTagName('*');
+            for (let i = 0; i < all.length; i++) {
+                const el = all[i];
+                const ln = (el.localName || el.nodeName || '').split(':').pop().toLowerCase();
+                if (set.has(ln) && el.textContent?.trim()) return el.textContent.trim();
+            }
+            return '';
+        }
+
+        function parseFB2(bytes, fallbackTitle) {
+            const { text: decoded, encoding } = decodeTextBytes(bytes);
+            const cleaned = sanitizeXmlText(decoded);
+            const doc = new DOMParser().parseFromString(cleaned, 'application/xml');
+            const parserErr = doc.getElementsByTagName('parsererror').length > 0;
+
+            let title = fallbackTitle;
+            let author = 'Автор не указан';
+            const chapters = [];
+
+            if (!parserErr) {
+                const t = getXmlFirstText(doc, ['book-title']);
+                if (t) title = t;
+
+                const authors = doc.getElementsByTagName('*');
+                for (let i = 0; i < authors.length; i++) {
+                    if ((authors[i].localName || '').toLowerCase() === 'author') {
+                        const parts = ['first-name', 'middle-name', 'last-name', 'nickname']
+                            .map(tag => getXmlFirstText(authors[i], [tag]))
+                            .filter(Boolean);
+                        if (parts.length) { author = parts.join(' '); break; }
+                    }
+                }
+
+                const bodies = [];
+                const allEls = doc.getElementsByTagName('*');
+                for (let i = 0; i < allEls.length; i++) {
+                    if ((allEls[i].localName || '').toLowerCase() === 'body') bodies.push(allEls[i]);
+                }
+                const mainBodies = bodies.filter(b => (b.getAttribute('name') || '').toLowerCase() !== 'notes');
+                const targetBodies = mainBodies.length ? mainBodies : bodies;
+
+                for (const body of targetBodies) {
+                    const sections = Array.from(body.children).filter(el => (el.localName || '').toLowerCase() === 'section');
+                    if (sections.length) {
+                        sections.forEach((sec, idx) => {
+                            const titleEl = Array.from(sec.children).find(el => (el.localName || '').toLowerCase() === 'title');
+                            const secTitle = titleEl?.textContent?.replace(/\s+/g, ' ').trim() || `Глава ${chapters.length + 1}`;
+                            const paras = [];
+                            const secEls = sec.getElementsByTagName('*');
+                            for (let j = 0; j < secEls.length; j++) {
+                                const ln = (secEls[j].localName || '').toLowerCase();
+                                if (ln === 'p' || ln === 'subtitle' || ln === 'v') {
+                                    const pt = secEls[j].textContent.replace(/\s+/g, ' ').trim();
+                                    if (pt) paras.push(pt);
+                                }
+                            }
+                            const joined = paras.join('
+
+').trim() || sec.textContent.replace(/\s+/g, ' ').trim();
+                            if (joined.length > 10) chapters.push({ title: secTitle || `Раздел ${idx + 1}`, text: joined });
+                        });
+                    } else {
+                        const paras = [];
+                        const bEls = body.getElementsByTagName('*');
+                        for (let j = 0; j < bEls.length; j++) {
+                            if ((bEls[j].localName || '').toLowerCase() === 'p') {
+                                const pt = bEls[j].textContent.replace(/\s+/g, ' ').trim();
+                                if (pt) paras.push(pt);
+                            }
+                        }
+                        const joined = paras.join('
+
+').trim() || body.textContent.replace(/\s+/g, ' ').trim();
+                        if (joined.length > 10) chapters.push({ title: 'Текст книги', text: joined });
+                    }
+                }
+            }
+
+            // Резервный regex-разбор при битом XML
+            if (!chapters.length) {
+                const bodyMatch = cleaned.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+                const source = bodyMatch ? bodyMatch[1] : cleaned;
+                const pMatches = [...source.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+                    .map(m => m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
+                    .filter(Boolean);
+                const fallbackText = pMatches.length ? pMatches.join('
+
+') : source.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+                if (fallbackText.length > 20) chapters.push(...splitTextIntoChapters(fallbackText));
+            }
+
+            if (!chapters.length) {
+                throw new Error(`FB2 (${encoding}): не найдены секции/абзацы с текстом.`);
+            }
+            return { title, author, chapters, meta: `FB2 / ${encoding}` };
+        }
+
+        function safeDecodeURI(s) {
+            try { return decodeURIComponent(s); } catch { return s; }
+        }
+
+        function normalizeZipPath(baseDir, href) {
+            const cleanHref = safeDecodeURI((href || '').split('#')[0].split('?')[0].trim()).replace(/\/g, '/').replace(/^\/+/, '');
+            if (!cleanHref) return '';
+            const parts = (baseDir ? baseDir + '/' + cleanHref : cleanHref).split('/');
+            const stack = [];
+            for (const p of parts) {
+                if (!p || p === '.') continue;
+                if (p === '..') stack.pop();
+                else stack.push(p);
+            }
+            return stack.join('/');
+        }
+
+        function findZipEntry(zip, targetPath) {
+            if (!targetPath) return null;
+            const norm = targetPath.replace(/\/g, '/').replace(/^\/+/, '');
+            if (zip.file(norm)) return zip.file(norm);
+            const decoded = safeDecodeURI(norm);
+            if (zip.file(decoded)) return zip.file(decoded);
+            const lower = decoded.toLowerCase();
+            const keys = Object.keys(zip.files);
+            for (const key of keys) {
+                if (key.toLowerCase() === lower || safeDecodeURI(key).toLowerCase() === lower) {
+                    return zip.file(key);
+                }
+            }
+            // Поиск по имени файла в конце пути (если OPF врёт про подпапку)
+            const baseName = lower.split('/').pop();
+            if (baseName) {
+                for (const key of keys) {
+                    if (!zip.files[key].dir && key.toLowerCase().endsWith('/' + baseName)) {
+                        return zip.file(key);
+                    }
+                }
+            }
+            return null;
+        }
+
+        function extractHtmlTextRobust(rawHtml) {
+            // Всегда парсим как text/html — он не падает на XHTML-ошибках в Safari
+            const doc = new DOMParser().parseFromString(rawHtml, 'text/html');
+            doc.querySelectorAll('script, style, nav, noscript, svg').forEach(el => el.remove());
+            // Используем textContent (innerText на detached-DOM часто возвращает пустую строку!)
+            let text = (doc.body ? doc.body.textContent : doc.documentElement?.textContent) || '';
+            text = text.replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+
+            // Если вдруг textContent пуст — резервная чистка тегов регуляркой
+            if (text.length < 20) {
+                const bodyM = rawHtml.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+                const src = bodyM ? bodyM[1] : rawHtml;
+                text = src
+                    .replace(/<(script|style|svg)[^>]*>[\s\S]*?<\/>/gi, ' ')
+                    .replace(/<[^>]+>/g, ' ')
+                    .replace(/&nbsp;/gi, ' ')
+                    .replace(/&amp;/gi, '&')
+                    .replace(/&lt;/gi, '<')
+                    .replace(/&gt;/gi, '>')
+                    .replace(/&quot;/gi, '"')
+                    .replace(/\s+/g, ' ')
+                    .trim();
+            }
+
+            const h = doc.querySelector('h1, h2, h3, title');
+            const heading = h?.textContent?.replace(/\s+/g, ' ').trim() || '';
+            return { text, heading };
+        }
+
+        async function parseEPUB(zip, fallbackTitle) {
+            let title = fallbackTitle;
+            let author = 'Автор не указан';
+            const orderedPaths = [];
+            let stage = 'container.xml';
+
+            // Проверка на DRM
+            const encEntry = findZipEntry(zip, 'META-INF/encryption.xml');
+            let hasDrmHint = false;
+            if (encEntry) {
+                try {
+                    const encXml = decodeTextBytes(await encEntry.async('uint8array')).text;
+                    if (/CipherData|CipherValue/i.test(encXml) && !/font|otf|ttf|woff/i.test(encXml)) {
+                        hasDrmHint = true;
+                    }
+                } catch {}
+            }
+
+            // Читаем container.xml -> OPF (без namespace-селекторов, только localName)
+            try {
+                const containerEntry = findZipEntry(zip, 'META-INF/container.xml');
+                let rootfilePath = '';
+                if (containerEntry) {
+                    const cXml = decodeTextBytes(await containerEntry.async('uint8array')).text;
+                    const cDoc = new DOMParser().parseFromString(cXml, 'application/xml');
+                    const els = cDoc.getElementsByTagName('*');
+                    for (let i = 0; i < els.length; i++) {
+                        if ((els[i].localName || '').toLowerCase() === 'rootfile') {
+                            rootfilePath = els[i].getAttribute('full-path') || '';
+                            if (rootfilePath) break;
+                        }
+                    }
+                }
+
+                // Если container.xml не дал путь — ищем любой .opf в архиве
+                if (!rootfilePath) {
+                    const opfKey = Object.keys(zip.files).find(k => !zip.files[k].dir && /\.opf$/i.test(k));
+                    if (opfKey) rootfilePath = opfKey;
+                }
+
+                const opfEntry = findZipEntry(zip, rootfilePath);
+                if (opfEntry) {
+                    stage = 'content.opf';
+                    const opfXml = decodeTextBytes(await opfEntry.async('uint8array')).text;
+                    const opfDoc = new DOMParser().parseFromString(opfXml, 'application/xml');
+
+                    const opfTitle = getXmlFirstText(opfDoc, ['title']);
+                    if (opfTitle) title = opfTitle;
+                    const opfCreator = getXmlFirstText(opfDoc, ['creator']);
+                    if (opfCreator) author = opfCreator;
+
+                    const opfDir = rootfilePath.includes('/') ? rootfilePath.slice(0, rootfilePath.lastIndexOf('/')) : '';
+                    const manifestMap = new Map();
+                    const allOpf = opfDoc.getElementsByTagName('*');
+                    for (let i = 0; i < allOpf.length; i++) {
+                        const el = allOpf[i];
+                        if ((el.localName || '').toLowerCase() === 'item') {
+                            const id = el.getAttribute('id');
+                            const href = el.getAttribute('href');
+                            if (id && href) manifestMap.set(id, normalizeZipPath(opfDir, href));
+                        }
+                    }
+                    for (let i = 0; i < allOpf.length; i++) {
+                        const el = allOpf[i];
+                        if ((el.localName || '').toLowerCase() === 'itemref') {
+                            const idref = el.getAttribute('idref');
+                            const p = idref ? manifestMap.get(idref) : null;
+                            if (p && !orderedPaths.includes(p)) orderedPaths.push(p);
+                        }
+                    }
+                }
+            } catch (e) {
+                stage = 'OPF fallback (' + (e?.message || 'err') + ')';
+            }
+
+            const chapters = [];
+            const readPaths = async (paths) => {
+                for (const path of paths) {
+                    const entry = findZipEntry(zip, path);
+                    if (!entry || entry.dir) continue;
+                    const rawBytes = await entry.async('uint8array');
+                    const { text: rawHtml } = decodeTextBytes(rawBytes);
+                    const { text, heading } = extractHtmlTextRobust(rawHtml);
+                    if (text.length >= 25) {
+                        chapters.push({
+                            title: heading && heading.length <= 80 ? heading : `Глава ${chapters.length + 1}`,
+                            text
+                        });
+                    }
+                }
+            };
+
+            if (orderedPaths.length) {
+                await readPaths(orderedPaths);
+            }
+
+            // ФОЛБЭК: если spine был пустым или пути кривые — читаем ВСЕ html/xhtml/htm/xml в архиве
+            if (!chapters.length) {
+                stage = 'full-archive scan';
+                const allHtml = Object.keys(zip.files)
+                    .filter(k => !zip.files[k].dir && /\.(xhtml|html|htm)$/i.test(k) && !/nav\.xhtml|toc\.ncx/i.test(k))
+                    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                await readPaths(allHtml);
+            }
+
+            if (!chapters.length) {
+                const countInfo = orderedPaths.length ? `разделов в OPF: ${orderedPaths.length}` : 'HTML-файлы не найдены';
+                const drmNote = hasDrmHint ? ' Обнаружен META-INF/encryption.xml (файл зашифрован DRM).' : '';
+                throw new Error(`EPUB (${stage}): ${countInfo}, но текст пуст.${drmNote}`);
+            }
+            return { title, author, chapters, meta: `EPUB (${stage})` };
+        }
+
+        function splitTextIntoChapters(raw) {
+            const lines = (raw || '').replace(/
+/g, '
+').split('
+');
+            const chapters = [];
+            let curTitle = 'Глава 1';
+            let curLines = [];
+            const re = /^(?:#{1,3}\s+.+|(?:Глава|Часть|Раздел|Пролог|Эпилог)\s+[\dIVXLCM]+[^
+]{0,60})$/i;
+            for (const line of lines) {
+                const t = line.trim();
+                if (re.test(t) && curLines.join(' ').trim().length > 30) {
+                    chapters.push({ title: curTitle, text: curLines.join('
+').trim() });
+                    curTitle = t.replace(/^#{1,3}\s+/, '');
+                    curLines = [];
+                } else {
+                    curLines.push(line);
+                }
+            }
+            if (curLines.join(' ').trim().length) chapters.push({ title: curTitle, text: curLines.join('
+').trim() });
+            return chapters.length ? chapters : [{ title: 'Полный текст', text: raw.trim() }];
+        }
+
+        async function handleBookFile(file) {
+            if (!file) return;
+            const name = file.name || 'Книга';
+            const ext = (name.split('.').pop() || '').toLowerCase();
+            const fallbackTitle = name.replace(/\.fb2\.zip$/i, '').replace(/\.[^/.]+$/, '');
+
+            try {
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                if (!bytes.length) throw new Error('Файл пустой (0 байт).');
+
+                // Определение формата по МАГИЧЕСКИМ БАЙТАМ (не только по расширению!)
+                const isZip = bytes[0] === 0x50 && bytes[1] === 0x4B;
+                const headText = new TextDecoder('latin1').decode(bytes.slice(0, 600));
+                const looksLikeFB2 = /<FictionBook/i.test(headText) || ext === 'fb2';
+
+                let parsed;
+                if (isZip || ext === 'epub' || ext === 'zip') {
+                    if (typeof JSZip === 'undefined') {
+                        throw new Error('Библиотека JSZip не загрузилась (проверьте интернет или блокировщик).');
+                    }
+                    showToast('Распаковка книги...');
+                    const zip = await JSZip.loadAsync(bytes);
+                    const fileKeys = Object.keys(zip.files).filter(k => !zip.files[k].dir);
+
+                    // Если внутри ZIP есть .fb2 — это FB2.ZIP
+                    const innerFb2 = fileKeys.find(k => /\.fb2$/i.test(k));
+                    if (innerFb2 && !fileKeys.some(k => /\.opf$/i.test(k))) {
+                        const fb2Bytes = await zip.file(innerFb2).async('uint8array');
+                        parsed = parseFB2(fb2Bytes, fallbackTitle);
+                        parsed.meta = 'FB2.ZIP / ' + parsed.meta;
+                    } else {
+                        parsed = await parseEPUB(zip, fallbackTitle);
+                    }
+                } else if (looksLikeFB2) {
+                    parsed = parseFB2(bytes, fallbackTitle);
+                } else {
+                    const { text: txt, encoding } = decodeTextBytes(bytes);
+                    if (!txt.trim()) throw new Error('Файл пустой или не содержит текста.');
+                    parsed = { title: fallbackTitle, author: 'Файл', chapters: splitTextIntoChapters(txt), meta: `${ext.toUpperCase() || 'TXT'} / ${encoding}` };
+                }
+
+                $('import-diagnostics').classList.add('hidden');
+                addBookToLibrary(parsed.title, parsed.author, parsed.chapters);
+                showToast(`Загружено (${parsed.meta}): «${parsed.title}»`);
+            } catch (err) {
+                const msg = err?.message || 'Неизвестная ошибка импорта';
+                showDiagnostics(`Не удалось импортировать «${name}»`, msg);
+                showToast('Ошибка импорта — см. диагностику');
+            }
+        }
+
+        function addBookToLibrary(title, author, chapters) {
+            const book = {
+                id: 'book-' + Date.now(),
+                title,
+                author,
+                coverColor: COVER_GRADS[appState.books.length % COVER_GRADS.length],
+                chapters,
+                progress: { chapterIndex: 0, wordIndex: 0, lastReadAt: Date.now() }
+            };
+            appState.books.unshift(book);
+            saveState(true);
+            renderLibrary();
+        }
+
+        // ============================================================
+        // UI, ТЕМЫ, ЗАМЕТКИ, ИСТОРИЯ И RSVP-ДВИЖОК
+        // ============================================================
+        function setTheme(theme) {
+            if (!THEME_COLORS[theme]) theme = 'emerald';
+            appState.settings.theme = theme;
+            document.body.setAttribute('data-theme', theme);
+            $('meta-theme-color').setAttribute('content', THEME_COLORS[theme]);
+            document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('bg-white/25', b.dataset.themeBtn === theme));
+            saveState();
+        }
+
+        function splitWords(text) { return (text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); }
+        function escapeHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+        function openModal(id) { $(id).classList.remove('hidden'); $(id).classList.add('flex'); }
+        function closeModal(id) { $(id).classList.add('hidden'); $(id).classList.remove('flex'); }
+        function openDrawer(id) { syncSettingsUI(); $(id).classList.remove('hidden'); $(id).classList.add('flex'); }
+        function closeDrawer(id) { $(id).classList.add('hidden'); $(id).classList.remove('flex'); }
+
+        let toastTimer;
+        function showToast(msg) {
+            const t = $('toast');
+            t.textContent = msg;
+            t.classList.remove('opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.add('opacity-0'), 2800);
+        }
+
+        function getBookStats(book) {
+            let total = 0, read = 0;
+            const pc = book.progress?.chapterIndex || 0, pw = book.progress?.wordIndex || 0;
+            book.chapters.forEach((ch, i) => {
+                const c = splitWords(ch.text).length;
+                total += c;
+                if (i < pc) read += c;
+                else if (i === pc) read += Math.min(pw, c);
+            });
+            return { total, read, pct: total ? Math.min(100, Math.round((read / total) * 100)) : 0 };
+        }
+
+        function getBookStatus(book) {
+            const { pct, read } = getBookStats(book);
+            if (pct >= 99) return 'done';
+            if (read > 0 || (book.progress?.chapterIndex || 0) > 0) return 'reading';
+            return 'new';
+        }
+
+        function updateNotesBadges() {
+            const n = appState.notes.length;
+            $('nav-notes-count').textContent = n;
+            $('mob-notes-badge').textContent = n;
+            $('mob-notes-badge').classList.toggle('hidden', n === 0);
+        }
+
+        let currentFilter = 'all', currentTag = 'all';
+        function navigateTo(screen) {
+            stopReader();
+            ['screen-library', 'screen-notes', 'screen-reader'].forEach(id => $(id).classList.add('hidden'));
+            const isReader = screen === 'reader';
+            $('main-navbar').classList.toggle('hidden', isReader);
+            $('mobile-tab-bar').classList.toggle('hidden', isReader);
+            if (screen === 'library') { $('screen-library').classList.remove('hidden'); renderLibrary(); }
+            else if (screen === 'notes') { $('screen-notes').classList.remove('hidden'); renderNotesAndHistory(); }
+            else if (screen === 'reader') { $('screen-reader').classList.remove('hidden'); }
+        }
+
+        function renderLibrary() {
+            const sorted = [...appState.books].sort((a, b) => (b.progress?.lastReadAt || 0) - (a.progress?.lastReadAt || 0));
+            const top = sorted[0];
+            if (top) {
+                const { pct } = getBookStats(top);
+                $('continue-card').innerHTML = `
+                    <div class="min-w-0">
+                        <div class="text-[11px] font-bold uppercase" style="color: var(--accent-red);">Продолжить чтение</div>
+                        <div class="font-serif-word text-xl font-bold truncate">${escapeHtml(top.title)}</div>
+                        <div class="text-xs opacity-70">${escapeHtml(top.author)} • ${pct}%</div>
+                    </div>
+                    <button onclick="openReader('${top.id}')" class="px-5 py-3 rounded-xl text-sm font-bold" style="background: var(--btn-primary-bg); color: var(--btn-primary-ink);">Читать</button>`;
+            }
+
+            const target = appState.settings.dailyGoalWords || 1500;
+            const pctGoal = Math.min(100, Math.round((appState.daily.words / target) * 100));
+            $('daily-words-done').textContent = appState.daily.words;
+            $('daily-goal-target').textContent = target;
+            $('daily-goal-bar').style.width = pctGoal + '%';
+            $('daily-goal-pct').textContent = pctGoal + '%';
+            $('daily-session-time').textContent = `Сегодня: ${Math.floor(appState.daily.seconds / 60)} мин`;
+
+            document.querySelectorAll('.filter-chip').forEach(b => {
+                const active = b.dataset.filter === currentFilter;
+                b.style.background = active ? 'var(--card-bg)' : 'rgba(128,128,128,0.18)';
+                b.style.color = active ? 'var(--card-ink)' : 'var(--ui-ink)';
+            });
+
+            const q = ($('library-search').value || '').trim().toLowerCase();
+            const list = appState.books.filter(b => {
+                if (currentFilter !== 'all' && getBookStatus(b) !== currentFilter) return false;
+                if (q && !(b.title + ' ' + b.author).toLowerCase().includes(q)) return false;
+                return true;
+            });
+
+            const grid = $('books-grid');
+            grid.innerHTML = '';
+            $('library-empty').classList.toggle('hidden', list.length > 0);
+            list.forEach(b => {
+                const { total, pct } = getBookStats(b);
+                const card = document.createElement('div');
+                card.className = 'theme-card rounded-2xl overflow-hidden flex flex-col justify-between';
+                card.innerHTML = `
+                    <div>
+                        <div class="h-32 p-4 cover-pattern flex flex-col justify-end text-white" style="background:${b.coverColor || COVER_GRADS[0]}">
+                            <div class="font-serif-word text-lg font-bold line-clamp-2">${escapeHtml(b.title)}</div>
+                            <div class="text-xs text-white/80 truncate">${escapeHtml(b.author)}</div>
+                        </div>
+                        <div class="p-4 text-xs opacity-75 flex justify-between"><span>${b.chapters.length} гл. • ${total} сл.</span><b>${pct}%</b></div>
+                    </div>
+                    <div class="px-4 pb-4 flex gap-2">
+                        <button onclick="openReader('${b.id}')" class="flex-1 py-2.5 rounded-xl text-xs font-bold" style="background:var(--btn-primary-bg);color:var(--btn-primary-ink)">Читать</button>
+                        <button onclick="deleteBook('${b.id}')" class="px-3 py-2.5 rounded-xl text-xs text-red-600" style="background:var(--card-bg-alt)">✕</button>
+                    </div>`;
+                grid.appendChild(card);
+            });
+        }
+
+        function deleteBook(id) {
+            appState.books = appState.books.filter(b => b.id !== id);
+            appState.notes = appState.notes.filter(n => n.bookId !== id);
+            saveState(true);
+            renderLibrary();
+        }
+
+        function openDailyGoalModal() { $('goal-input').value = appState.settings.dailyGoalWords || 1500; openModal('goal-modal'); }
+        function saveDailyGoal() {
+            appState.settings.dailyGoalWords = Math.max(100, Number($('goal-input').value) || 1500);
+            saveState(true); closeModal('goal-modal'); renderLibrary();
+        }
+
+        function renderNotesAndHistory() {
+            const sel = $('notes-book-filter');
+            const prev = sel.value || 'all';
+            sel.innerHTML = '<option value="all">Все книги</option>' + appState.books.map(b => `<option value="${b.id}">${escapeHtml(b.title)}</option>`).join('');
+            sel.value = prev;
+
+            const tags = new Set();
+            appState.notes.forEach(n => (n.tags || []).forEach(t => tags.add(t)));
+            $('notes-tags-filter').innerHTML = ['all', ...tags].map(t => `<button onclick="currentTag='${t}';renderNotesAndHistory()" class="px-3 py-1 rounded-full text-xs font-semibold ${currentTag===t?'bg-white text-black':'bg-black/20'}">${t==='all'?'Все теги':'#'+escapeHtml(t)}</button>`).join('');
+
+            const q = ($('notes-search').value || '').trim().toLowerCase();
+            const filtered = appState.notes.filter(n => {
+                if (sel.value !== 'all' && n.bookId !== sel.value) return false;
+                if (currentTag !== 'all' && !(n.tags || []).includes(currentTag)) return false;
+                if (q && !(n.text + ' ' + n.quote + ' ' + (n.tags || []).join(' ')).toLowerCase().includes(q)) return false;
+                return true;
+            });
+
+            const list = $('all-notes-list');
+            list.innerHTML = '';
+            $('all-notes-empty').classList.toggle('hidden', filtered.length > 0);
+            filtered.forEach(n => {
+                const book = appState.books.find(b => b.id === n.bookId);
+                const el = document.createElement('div');
+                el.className = 'theme-card rounded-2xl p-4';
+                el.innerHTML = `
+                    <div class="text-xs font-bold opacity-70 mb-1">${escapeHtml(book?.title || 'Книга')} • гл. ${n.chapterIndex + 1}, сл. ${n.wordIndex + 1}</div>
+                    ${n.quote ? `<blockquote class="font-serif-word italic text-sm p-2.5 rounded-xl mb-2" style="background:var(--card-bg-alt)">${escapeHtml(n.quote)}</blockquote>` : ''}
+                    <div class="text-sm mb-2">${escapeHtml(n.text)}</div>
+                    <div class="flex justify-between items-center text-xs">
+                        <div class="opacity-70">${(n.tags || []).map(t => '#' + escapeHtml(t)).join(' ')}</div>
+                        <button onclick="openReader('${n.bookId}',${n.chapterIndex},${n.wordIndex})" class="font-bold underline">К слову</button>
+                    </div>`;
+                list.appendChild(el);
+            });
+
+            $('reading-history-list').innerHTML = appState.history.length
+                ? appState.history.slice(0, 15).map(h => `<div class="flex justify-between py-1 border-b border-current/10"><span>${escapeHtml(h.title)} • ${h.words} сл.</span><span class="opacity-65">${h.wpm} WPM</span></div>`).join('')
+                : '<div class="opacity-65">Сессий пока нет</div>';
+        }
+
+        function exportNotes(fmt) {
+            if (!appState.notes.length) return showToast('Нет заметок');
+            const body = appState.notes.map(n => fmt === 'md'
+                ? `### Глава ${n.chapterIndex + 1} (сл. ${n.wordIndex + 1})
+> ${n.quote || ''}
+
+${n.text || ''}
+`
+                : `[Гл. ${n.chapterIndex + 1}, сл. ${n.wordIndex + 1}] ${n.quote || ''} — ${n.text || ''}
+`
+            ).join('
+');
+            downloadFile(body, `rsvp-notes-${todayKey()}.${fmt}`, 'text/plain');
+        }
+        function exportLibraryJSON() { downloadFile(JSON.stringify(appState, null, 2), `rsvp-backup-${todayKey()}.json`, 'application/json'); }
+        function downloadFile(content, name, mime) {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([content], { type: mime + ';charset=utf-8' }));
+            a.download = name; a.click();
+        }
+
+        function syncSettingsUI() {
+            $('set-ramp-up').checked = appState.settings.rampUp;
+            $('set-smart-pauses').checked = appState.settings.smartPauses;
+            $('set-split-long').checked = appState.settings.splitLongWords;
+            $('set-show-context').checked = appState.settings.showContext;
+            $('set-font-size').value = appState.settings.fontSizePct || 100;
+            $('set-font-size-val').textContent = (appState.settings.fontSizePct || 100) + '%';
+            $('storage-status-text').textContent = `Хранилище: ${storageEngine} • Книг: ${appState.books.length}`;
+        }
+
+        // RSVP-движок
+        let reader = { bookId: null, chapterIndex: 0, rawWords: [], tokens: [], idx: 0, playing: false, timer: null, secTimer: null, sec: 0, startIdx: 0, rampCount: 0 };
+
+        function buildTokens(words) {
+            const out = [];
+            words.forEach((w, origIndex) => {
+                if (appState.settings.splitLongWords && w.length > 13) {
+                    const mid = Math.ceil(w.length / 2);
+                    out.push({ display: w.slice(0, mid) + '-', origIndex });
+                    out.push({ display: '-' + w.slice(mid), origIndex });
+                } else out.push({ display: w, origIndex });
+            });
+            return out;
+        }
+
+        function openReader(bookId, chIdx = null, wordIdx = null) {
+            const book = appState.books.find(b => b.id === bookId);
+            if (!book) return;
+            reader.bookId = book.id;
+            reader.chapterIndex = chIdx !== null ? chIdx : (book.progress?.chapterIndex || 0);
+            loadReaderChapter(wordIdx !== null ? wordIdx : (book.progress?.wordIndex || 0));
+            $('reader-book-title').textContent = book.title;
+            $('reader-chapter-select').innerHTML = book.chapters.map((c, i) => `<option value="${i}">${escapeHtml(c.title)}</option>`).join('');
+            $('reader-chapter-select').value = reader.chapterIndex;
+            setWPM(appState.settings.wpm);
+            navigateTo('reader');
+        }
+
+        function loadReaderChapter(origWordIdx = 0) {
+            const book = appState.books.find(b => b.id === reader.bookId);
+            if (!book) return;
+            reader.rawWords = splitWords(book.chapters[reader.chapterIndex]?.text || '');
+            reader.tokens = buildTokens(reader.rawWords);
+            const found = reader.tokens.findIndex(t => t.origIndex >= origWordIdx);
+            reader.idx = found >= 0 ? found : 0;
+            reader.startIdx = reader.idx;
+            reader.sec = 0;
+            $('progress-slider').max = Math.max(0, reader.tokens.length - 1);
+            updateReaderUI();
+        }
+
+        function openChaptersDrawer() {
+            const book = appState.books.find(b => b.id === reader.bookId);
+            if (!book) return;
+            $('drawer-chapters-list').innerHTML = book.chapters.map((c, i) => `
+                <button onclick="reader.chapterIndex=${i};$('reader-chapter-select').value=${i};loadReaderChapter(0);closeDrawer('chapters-drawer')" class="w-full text-left p-3 rounded-xl text-sm font-semibold ${i===reader.chapterIndex?'bg-black/20':''}">${i+1}. ${escapeHtml(c.title)}</button>
+            `).join('');
+            openDrawer('chapters-drawer');
+        }
+
+        function setWPM(v) {
+            appState.settings.wpm = Math.max(100, Math.min(1200, Math.round(v)));
+            $('wpm-display').textContent = appState.settings.wpm;
+            $('wpm-slider').value = appState.settings.wpm;
+            $('speed-bars').innerHTML = [200,300,450,600,800].map(p => `<button onclick="setWPM(${p})" class="py-1 rounded text-xs font-bold ${appState.settings.wpm>=p?'bg-white/30':''}">${p}</button>`).join('');
+            saveState();
+        }
+
+        function renderORP(word) {
+            $('word-display-grid').style.fontSize = `calc(${appState.settings.fontSizePct || 100}% * clamp(2.1rem, 8vw, 3.8rem))`;
+            if (!word) { $('word-left').textContent = $('word-center').textContent = $('word-right').textContent = ''; return; }
+            const orp = Math.min(Math.floor(word.length * 0.35), word.length - 1);
+            $('word-left').textContent = word.slice(0, orp);
+            $('word-center').textContent = word[orp] || '';
+            $('word-right').textContent = word.slice(orp + 1);
+        }
+
+        function updateReaderUI() {
+            const tok = reader.tokens[reader.idx] || { display: '', origIndex: 0 };
+            renderORP(tok.display);
+            $('progress-slider').value = reader.idx;
+            $('progress-words').textContent = `Глава: ${tok.origIndex + 1} / ${reader.rawWords.length}`;
+            const rem = Math.max(0, reader.tokens.length - reader.idx - 1);
+            $('progress-time').textContent = `~${Math.max(1, Math.ceil(rem / appState.settings.wpm))} мин`;
+            $('reader-session-timer').textContent = `Сессия: ${String(Math.floor(reader.sec/60)).padStart(2,'0')}:${String(reader.sec%60).padStart(2,'0')}`;
+
+            const book = appState.books.find(b => b.id === reader.bookId);
+            if (book) {
+                book.progress = { chapterIndex: reader.chapterIndex, wordIndex: tok.origIndex, lastReadAt: Date.now() };
+                $('reader-book-progress-text').textContent = `Книга: ${getBookStats(book).pct}%`;
+            }
+
+            const rib = $('context-ribbon');
+            rib.classList.toggle('hidden', !appState.settings.showContext);
+            if (appState.settings.showContext) {
+                const i = tok.origIndex;
+                rib.textContent = reader.rawWords.slice(Math.max(0, i - 4), i + 5).join(' ');
+            }
+        }
+
+        function scheduleTick() {
+            if (!reader.playing) return;
+            const tok = reader.tokens[reader.idx];
+            const rampFactor = appState.settings.rampUp && reader.rampCount < 30 ? (0.7 + 0.3 * (reader.rampCount / 30)) : 1;
+            const effWpm = Math.max(100, Math.round(appState.settings.wpm * rampFactor));
+            $('reader-ramp-badge').classList.toggle('hidden', rampFactor === 1);
+            $('wpm-effective-hint').textContent = rampFactor < 1 ? `(${effWpm})` : '';
+
+            let delay = 60000 / effWpm;
+            if (appState.settings.smartPauses && tok?.display) {
+                if (/[.!?…]$/.test(tok.display)) delay *= 1.85;
+                else if (/[,;:—–]$/.test(tok.display)) delay *= 1.35;
+            }
+
+            reader.timer = setTimeout(() => {
+                reader.rampCount++;
+                appState.daily.words++;
+                if (reader.idx < reader.tokens.length - 1) {
+                    reader.idx++;
+                    updateReaderUI();
+                    scheduleTick();
+                } else {
+                    stopReader();
+                    showToast('Конец главы');
+                }
+            }, delay);
+        }
+
+        function startReader() {
+            if (!reader.tokens.length) return;
+            reader.playing = true;
+            reader.rampCount = 0;
+            $('play-label').textContent = 'Пауза';
+            $('flipping-page').classList.add('is-playing');
+            reader.secTimer = setInterval(() => { reader.sec++; appState.daily.seconds++; updateReaderUI(); }, 1000);
+            scheduleTick();
+        }
+
+        function stopReader() {
+            if (reader.playing && reader.bookId) {
+                const wordsRead = Math.max(0, reader.idx - reader.startIdx);
+                const book = appState.books.find(b => b.id === reader.bookId);
+                if (wordsRead >= 10 && book) {
+                    appState.history.unshift({ title: book.title, words: wordsRead, wpm: appState.settings.wpm, at: Date.now() });
+                }
+            }
+            reader.playing = false;
+            clearTimeout(reader.timer);
+            clearInterval(reader.secTimer);
+            $('play-label').textContent = 'Старт';
+            $('flipping-page').classList.remove('is-playing');
+            $('reader-ramp-badge').classList.add('hidden');
+            $('wpm-effective-hint').textContent = '';
+            saveState();
+        }
+
+        function exitReader() { stopReader(); navigateTo('library'); }
+        function jumpTokens(delta) { reader.idx = Math.max(0, Math.min(reader.tokens.length - 1, reader.idx + delta)); updateReaderUI(); }
+
+        function buildQuote(words, idx) {
+            let s = idx, e = idx;
+            while (s > 0 && idx - s < 22 && !/[.!?…]$/.test(words[s - 1])) s--;
+            while (e < words.length - 1 && e - idx < 26 && !/[.!?…]$/.test(words[e])) e++;
+            return words.slice(s, e + 1).join(' ');
+        }
+
+        // События
+        $('btn-upload-book').onclick = () => $('file-input').click();
+        $('file-input').onchange = (e) => { handleBookFile(e.target.files[0]); e.target.value = ''; };
+        $('btn-open-paste').onclick = () => openModal('paste-modal');
+        $('btn-save-paste').onclick = () => {
+            const t = $('paste-textarea').value.trim();
+            if (!t) return;
+            addBookToLibrary($('paste-title').value.trim() || 'Текст', $('paste-author').value.trim() || 'Автор', splitTextIntoChapters(t));
+            closeModal('paste-modal');
+        };
+
+        const dz = $('library-dropzone');
+        ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dropzone-active'); }));
+        ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dropzone-active'); }));
+        dz.addEventListener('drop', e => { if (e.dataTransfer.files[0]) handleBookFile(e.dataTransfer.files[0]); });
+
+        $('import-json-input').onchange = async (e) => {
+            const f = e.target.files[0]; if (!f) return;
+            try {
+                const parsed = JSON.parse(await f.text());
+                if (!Array.isArray(parsed.books)) throw new Error('Нет массива books');
+                appState = { ...appState, ...parsed, settings: { ...appState.settings, ...(parsed.settings || {}) } };
+                await saveState(true); setTheme(appState.settings.theme); renderLibrary(); showToast('Бэкап восстановлен');
+            } catch (err) { showDiagnostics('Ошибка JSON-бэкапа', err.message); }
+            e.target.value = '';
+        };
+
+        $('btn-play').onclick = () => reader.playing ? stopReader() : startReader();
+        $('btn-back-15').onclick = () => jumpTokens(-15);
+        $('btn-fwd-15').onclick = () => jumpTokens(15);
+        $('btn-rewind-5s').onclick = () => jumpTokens(-Math.max(5, Math.round(appState.settings.wpm / 12)));
+        $('btn-wpm-minus').onclick = () => setWPM(appState.settings.wpm - 25);
+        $('btn-wpm-plus').onclick = () => setWPM(appState.settings.wpm + 25);
+        $('wpm-slider').oninput = e => setWPM(Number(e.target.value));
+        $('progress-slider').oninput = e => { reader.idx = Number(e.target.value); updateReaderUI(); };
+        $('reader-chapter-select').onchange = e => { stopReader(); reader.chapterIndex = Number(e.target.value); loadReaderChapter(0); };
+
+        $('btn-reader-note').onclick = () => {
+            stopReader();
+            const oi = reader.tokens[reader.idx]?.origIndex || 0;
+            $('note-modal-context').textContent = buildQuote(reader.rawWords, oi);
+            $('note-modal-text').value = '';
+            $('note-modal-tags').value = '';
+            $('btn-save-note').onclick = () => {
+                appState.notes.unshift({
+                    id: 'n-' + Date.now(),
+                    bookId: reader.bookId,
+                    chapterIndex: reader.chapterIndex,
+                    wordIndex: oi,
+                    quote: $('note-modal-context').textContent,
+                    text: $('note-modal-text').value.trim(),
+                    tags: $('note-modal-tags').value.split(',').map(x => x.trim().toLowerCase()).filter(Boolean),
+                    at: Date.now()
+                });
+                saveState(true); closeModal('note-modal'); showToast('Заметка сохранена');
+            };
+            openModal('note-modal');
+        };
+
+        let tx = 0, ty = 0;
+        $('word-card').addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+        $('word-card').addEventListener('touchend', e => {
+            const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+            if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { jumpTokens(dx > 0 ? -15 : 15); return; }
+            reader.playing ? stopReader() : startReader();
+        });
+
+        document.addEventListener('visibilitychange', () => { if (document.hidden && reader.playing) { stopReader(); showToast('Автопауза'); } });
+        window.addEventListener('blur', () => { if (reader.playing) stopReader(); });
+
+        $('library-search').oninput = renderLibrary;
+        document.querySelectorAll('.filter-chip').forEach(b => b.onclick = () => { currentFilter = b.dataset.filter; renderLibrary(); });
+        $('notes-search').oninput = renderNotesAndHistory;
+        $('notes-book-filter').onchange = renderNotesAndHistory;
+
+        $('set-ramp-up').onchange = e => { appState.settings.rampUp = e.target.checked; saveState(); };
+        $('set-smart-pauses').onchange = e => { appState.settings.smartPauses = e.target.checked; saveState(); };
+        $('set-split-long').onchange = e => { appState.settings.splitLongWords = e.target.checked; saveState(); };
+        $('set-show-context').onchange = e => { appState.settings.showContext = e.target.checked; updateReaderUI(); saveState(); };
+        $('set-font-size').oninput = e => { appState.settings.fontSizePct = Number(e.target.value); $('set-font-size-val').textContent = e.target.value + '%'; renderORP(reader.tokens[reader.idx]?.display || ''); saveState(); };
+
+        (async function boot() {
+            const letters = 'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ';
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < 32; i++) {
+                const s = document.createElement('span');
+                s.className = 'bg-letter';
+                s.textContent = letters[i % letters.length];
+                s.style.left = (Math.random() * 95) + '%';
+                s.style.top = (Math.random() * 92) + '%';
+                s.style.fontSize = (28 + Math.random() * 40) + 'px';
+                frag.appendChild(s);
+            }
+            $('bg-letters').appendChild(frag);
+            currentUserEmail = localStorage.getItem(ACTIVE_ACCOUNT_KEY) || null;
+            await loadState();
+            setTheme(appState.settings.theme);
+            updateAuthUI();
+            updateNotesBadges();
+            navigateTo('library');
+        })();
+    </script>
+</body>
+</html>
